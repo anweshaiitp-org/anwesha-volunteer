@@ -45,6 +45,7 @@ type BadgeVariant = "emerald" | "rose" | "amber" | "violet" | "cyan" | "default"
 const GATE_REASONS = [
   "ALLOWED",
   "ALLOWED_EVENT_DAY",
+  "ALLOWED_PAY_LATER",
   "EXIT",
   "FEST_NOT_LIVE",
   "NO_PASS",
@@ -69,7 +70,6 @@ interface AccommodationSummary {
   variant: AccommodationVariant;
   label: string | null;
   status: EntitlementStatus | null;
-  room_number: string | null;
 }
 
 interface PassSummary {
@@ -166,10 +166,11 @@ const RETRY_NOTE =
 const REASON_COPY: Record<GateReason, { title: string; detail: string }> = {
   ALLOWED: { title: "Valid pass", detail: "Pass valid today — let them in" },
   ALLOWED_EVENT_DAY: { title: "Event participant", detail: "Registered for an event today — let them in" },
+  ALLOWED_PAY_LATER: { title: "Valid pass · pay later", detail: "Contingent pay-later pass valid today — let them in" },
   EXIT: { title: "Exit recorded", detail: "Marked outside" },
   FEST_NOT_LIVE: { title: "Gates closed", detail: "Fest gates are not open right now" },
   NO_PASS: { title: "No fest pass", detail: "No pass on this account — send to registration desk" },
-  PAYMENT_DUE: { title: "Payment pending", detail: "Payment pending — send to registration desk" },
+  PAYMENT_DUE: { title: "Pay later", detail: "Contingent pay-later pass — check the day before allowing" },
   PASS_CANCELLED: { title: "Pass cancelled", detail: "This pass was cancelled — send to registration desk" },
   PASS_REVOKED: { title: "Pass revoked", detail: "This pass has been revoked — no entry" },
   PASS_NOT_VALID_TODAY: { title: "Not valid today", detail: "Pass is not valid today" },
@@ -191,7 +192,7 @@ const FAILURE_COPY: Record<FailureCause, { headline: string; title: string; deta
 
 const PASS_STATUS_LABEL: Record<EntitlementStatus, string> = {
   ACTIVE: "Active",
-  PAYMENT_DUE: "Payment due",
+  PAYMENT_DUE: "Pay later",
   CANCELLED: "Cancelled",
   REVOKED: "Revoked",
 };
@@ -249,6 +250,7 @@ const reasonDetail = (reason: GateReason | null, data: ScanResponse | null): str
     return festDay ? `Today is Day ${festDay} — ${valid}` : `Not valid today — ${valid}`;
   }
   if (reason === "ALLOWED" && festDay) return `Pass valid today (Day ${festDay}) — let them in`;
+  if (reason === "ALLOWED_PAY_LATER" && festDay) return `Pay-later contingent pass valid today (Day ${festDay}) — let them in`;
   if (reason === "ALLOWED_EVENT_DAY" && festDay) return `Registered for an event on Day ${festDay} — let them in`;
   if (reason) return REASON_COPY[reason].detail;
   return data?.message ?? "";
@@ -637,12 +639,6 @@ function PassPanel({ data, legacyBooked }: { data: ScanResponse | null; legacyBo
             )}
           </div>
         </div>
-        {stay && (
-          <div className="text-right shrink-0">
-            <p className="text-[10px] uppercase tracking-[0.25em] text-slate-500 font-bold">Room</p>
-            <p className="font-mono text-lg font-bold text-white tracking-wider">{stay.room_number ?? "—"}</p>
-          </div>
-        )}
       </div>
     </section>
   );
