@@ -11,10 +11,8 @@ import {
   Loader2,
   ChevronDown,
   User,
-  Mail,
   Ticket,
   Building2,
-  Phone,
   ShieldCheck,
   ShieldAlert,
   Clock,
@@ -59,6 +57,8 @@ const GATE_REASONS = [
   "INVALID_QR",
   "ALREADY_INSIDE",
   "ALREADY_OUTSIDE",
+  "QR_EXPIRED",
+  "LIVE_QR_REQUIRED",
 ] as const;
 
 type GateReason = (typeof GATE_REASONS)[number];
@@ -83,18 +83,19 @@ interface PassSummary {
 
 interface ScanUser {
   name: string;
-  email?: string;
   anwesha_id: string;
   college?: string;
-  id_card_number?: string;
-  id_card_number_raw?: string;
-  id_card_type?: string;
-  aadhar_number?: string | null;
-  college_id_number?: string | null;
+  id_card_type?: string | null;
   id_card_status?: string | null;
   has_accommodation?: boolean;
-  phone_number?: string;
   gender?: string;
+}
+
+interface PassEvent {
+  event_id: string;
+  name: string;
+  day: FestDay | null;
+  team: string | null;
 }
 
 interface ScanResponse {
@@ -105,6 +106,10 @@ interface ScanResponse {
   message?: string;
   user?: ScanUser;
   pass?: PassSummary | null;
+  events?: PassEvent[];
+  pronite?: boolean;
+  has_stay?: boolean;
+  pay_later?: boolean;
   fest_day?: FestDay | null;
   valid_days?: FestDay[];
   gate_status?: "INSIDE" | "OUTSIDE";
@@ -178,7 +183,9 @@ const REASON_COPY: Record<GateReason, { title: string; detail: string }> = {
   INVALID_TICKET: { title: "Invalid ticket", detail: "QR is invalid or was replaced by a newer ticket — ask for the latest ticket QR" },
   MANUAL_ID_NOT_ALLOWED: { title: "Scan the QR", detail: "Typing an Anwesha ID is admin-only — scan the ticket QR" },
   INVALID_QR: { title: "Invalid QR", detail: "Not a readable Anwesha ticket QR — ask for the ticket QR" },
-  ALREADY_INSIDE: { title: "Already inside", detail: "Already marked inside this gate — verify before allowing" },
+  ALREADY_INSIDE: { title: "Already inside", detail: "This pass is already inside — do not let them in" },
+  QR_EXPIRED: { title: "Old QR", detail: "Do not let them in on this code" },
+  LIVE_QR_REQUIRED: { title: "Live QR needed", detail: "The emailed QR is not accepted — ask for the changing QR on the website" },
   ALREADY_OUTSIDE: { title: "Already outside", detail: "Not marked inside this gate — no exit recorded" },
 };
 
@@ -208,19 +215,6 @@ const ACCOMMODATION_LABEL: Record<AccommodationVariant, string> = {
   BASIC: "Basic Accommodation",
   PRO: "Pro Accommodation",
 };
-
-const formatAadhaar = (value?: string | null): string | null => {
-  const trimmed = value?.trim();
-  if (!trimmed) return null;
-  const digits = trimmed.replace(/\D/g, "");
-  return digits.length === 12 ? digits.replace(/(\d{4})(?=\d)/g, "$1 ") : trimmed;
-};
-
-const aadhaarFor = (user: ScanUser): string | null =>
-  formatAadhaar(
-    user.aadhar_number ??
-      (user.id_card_type?.toUpperCase().startsWith("AADHA") ? user.id_card_number_raw ?? user.id_card_number : null)
-  );
 
 const toTitleCase = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1).toLowerCase().replace(/_/g, " ");
@@ -644,48 +638,56 @@ function PassPanel({ data, legacyBooked }: { data: ScanResponse | null; legacyBo
   );
 }
 
+/** The volunteer compares this name and college with the ID card in the person's hand. */
 function IdentityCard({ user }: { user: ScanUser }) {
-  const aadhaar = aadhaarFor(user);
+  const verified = user.id_card_status === "VERIFIED";
   return (
     <div className="rounded-2xl bg-white/[0.025] border border-white/[0.06] overflow-hidden px-4 mb-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
-      {user.college && (
-        <InfoRow icon={<Building2 size={15} />} label="College" value={user.college} accent="text-[#86A995]/80" />
-      )}
+      <p className="pt-3 text-[13px] font-semibold text-amber-200">Match this name with their ID card</p>
+      <InfoRow icon={<Building2 size={15} />} label="College" value={user.college || "Not provided"} accent="text-[#86A995]/80" />
       <InfoRow
         icon={<Fingerprint size={15} />}
-        label="Aadhaar No."
-        value={aadhaar || "Not provided"}
-        mono
-        accent="text-[#86A995]"
+        label="ID check"
+        value={verified ? "Approved by the team" : "Not approved yet — send to the help desk"}
+        accent={verified ? "text-[#86A995]" : "text-amber-400"}
       />
-      {user.college_id_number && (
-        <InfoRow
-          icon={<Fingerprint size={15} />}
-          label="College ID"
-          value={user.college_id_number}
-          mono
-          accent="text-[#86A995]/80"
-        />
-      )}
-      {!aadhaar && user.id_card_number_raw && (
-        <InfoRow
-          icon={<Fingerprint size={15} />}
-          label={user.id_card_type ?? "Identity Card"}
-          value={user.id_card_number_raw}
-          mono
-          accent="text-[#86A995]/80"
-        />
-      )}
-      {user.phone_number && (
-        <InfoRow icon={<Phone size={15} />} label="Phone" value={user.phone_number} accent="text-[#86A995]/80" />
-      )}
       {user.gender && (
         <InfoRow icon={<UserRound size={15} />} label="Gender" value={toTitleCase(user.gender)} accent="text-[#86A995]/80" />
       )}
-      {user.email && (
-        <InfoRow icon={<Mail size={15} />} label="Email" value={user.email} accent="text-[#86A995]/80" />
-      )}
     </div>
+  );
+}
+
+function YesNo({ label, yes }: { label: string; yes: boolean }) {
+  return (
+    <div className={`rounded-xl border px-3 py-2 ${yes ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" : "bg-white/[0.02] border-white/[0.06] text-slate-400"}`}>
+      <p className="text-[11px] font-semibold">{label}</p>
+      <p className="text-[14px] font-black">{yes ? "Yes" : "No"}</p>
+    </div>
+  );
+}
+
+function EventsPanel({ data }: { data: ScanResponse }) {
+  const events = data.events ?? [];
+  return (
+    <section className="rounded-2xl bg-white/[0.025] border border-white/[0.06] p-4 mb-4">
+      <div className="grid grid-cols-2 gap-2">
+        <YesNo label="Pronite" yes={Boolean(data.pronite)} />
+        <YesNo label="Stay" yes={Boolean(data.has_stay)} />
+      </div>
+      <p className="mt-4 text-[12px] font-semibold text-slate-400">{events.length ? `Events (${events.length})` : "No events"}</p>
+      <ul className="mt-1 divide-y divide-white/[0.05]">
+        {events.map((event) => (
+          <li key={`${event.event_id}-${event.team ?? ""}`} className="flex items-baseline justify-between gap-3 py-2">
+            <span className="min-w-0 text-[14px] text-slate-100 break-words">
+              {event.name}
+              {event.team && <span className="text-slate-400"> · {event.team}</span>}
+            </span>
+            <span className="shrink-0 text-[12px] text-slate-400">{event.day ? `Day ${event.day}` : "Other day"}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -773,6 +775,7 @@ function ResultSheet({
                 </p>
                 <div className="flex flex-wrap gap-2 mt-2">
                   <StatusBadge variant="sage">{user.anwesha_id}</StatusBadge>
+                  {data?.pay_later && <StatusBadge variant="amber">Pay later</StatusBadge>}
                   <GateStatusIndicator status={data?.gate_status} kind={outcome.kind} />
                 </div>
               </div>
@@ -782,6 +785,8 @@ function ResultSheet({
           {hasPassInfo && <PassPanel data={data} legacyBooked={Boolean(user?.has_accommodation)} />}
 
           {user && <IdentityCard user={user} />}
+
+          {data?.events && <EventsPanel data={data} />}
 
           {!user && !hasPassInfo && (
             <div className="py-6 text-center">
