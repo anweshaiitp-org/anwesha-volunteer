@@ -33,9 +33,7 @@ import {
 type GateType = "MAIN_GATE" | "FEST_ARENA";
 type ActionType = "ENTRY" | "EXIT";
 type FestDay = 1 | 2 | 3;
-type PassTier = "ONE_DAY" | "TWO_DAY" | "THREE_DAY";
 type EntitlementStatus = "ACTIVE" | "PAYMENT_DUE" | "CANCELLED" | "REVOKED";
-type AccommodationVariant = "BASIC" | "PRO";
 type ResultKind = "allow" | "deny" | "repeat" | "offline" | "error";
 type FailureCause = "timeout" | "network" | "server" | "session" | "rejected";
 type BadgeVariant = "emerald" | "rose" | "amber" | "violet" | "cyan" | "default" | "indigo" | "sage";
@@ -67,13 +65,11 @@ const isGateReason = (value: unknown): value is GateReason =>
   typeof value === "string" && (GATE_REASONS as readonly string[]).includes(value);
 
 interface AccommodationSummary {
-  variant: AccommodationVariant;
   label: string | null;
   status: EntitlementStatus | null;
 }
 
 interface PassSummary {
-  tier: PassTier | null;
   label: string | null;
   valid_days: FestDay[];
   status: EntitlementStatus | null;
@@ -209,11 +205,6 @@ const PASS_STATUS_VARIANT: Record<EntitlementStatus, BadgeVariant> = {
   PAYMENT_DUE: "amber",
   CANCELLED: "rose",
   REVOKED: "rose",
-};
-
-const ACCOMMODATION_LABEL: Record<AccommodationVariant, string> = {
-  BASIC: "Basic Accommodation",
-  PRO: "Pro Accommodation",
 };
 
 const toTitleCase = (value: string) =>
@@ -622,7 +613,7 @@ function PassPanel({ data, legacyBooked }: { data: ScanResponse | null; legacyBo
           <div className="min-w-0">
             <p className="text-[10px] uppercase tracking-[0.25em] text-slate-500 font-bold">Accommodation</p>
             <p className="text-[14px] font-medium text-slate-200 truncate">
-              {stay ? stay.label ?? ACCOMMODATION_LABEL[stay.variant] ?? stay.variant : legacyBooked ? "Booked" : "Not booked"}
+              {stay ? stay.label ?? "Accommodation" : legacyBooked ? "Booked" : "Not booked"}
             </p>
             {stay?.status && stay.status !== "ACTIVE" && (
               <div className="mt-1">
