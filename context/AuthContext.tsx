@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useSession, signIn, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
+import { watchSessionEnd } from '@/lib/sessionWatch';
 
 export interface User {
   id: string;
@@ -15,7 +16,6 @@ export interface User {
 
 interface AuthContextType {
   user: User | null;
-  token: string | undefined;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string, callbackUrl?: string) => Promise<void>;
@@ -34,6 +34,15 @@ export function AuthProvider({
 }) {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const signedIn = status === 'authenticated';
+
+  useEffect(() => {
+    if (!signedIn) return;
+    return watchSessionEnd(() => {
+      toast.error('Your session has ended. Please sign in again.');
+      void signOut({ redirect: true, callbackUrl: '/login' });
+    });
+  }, [signedIn]);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
@@ -97,7 +106,6 @@ export function AuthProvider({
         anweshaId: session.user.anweshaId,
       }
       : null,
-    token: session?.accessToken,
     isAuthenticated: !!session,
     isLoading: status === 'loading',
     login,

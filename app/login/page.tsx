@@ -1,5 +1,6 @@
 "use client";
 
+import { safeReturnPath } from "@/lib/safePath";
 import React, { useState, Suspense } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -18,7 +19,7 @@ import {
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/admin/scanner";
+  const callbackUrl = safeReturnPath(searchParams.get("callbackUrl"), "/admin/scanner");
   const { login } = useAuth();
 
   const [email, setEmail] = useState("");
